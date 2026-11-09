@@ -7,11 +7,19 @@
 export XDG_CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
 
 # --- setting alias ---
-# lsd: Opciones atractivas y minimalistas
-alias ll="lsd -l --group-dirs=first"
-alias lla="lsd -la --group-dirs=first"
-alias llt="lsd --tree --depth=2 --group-dirs=first"
-alias llta="lsd -la --tree --depth=2 --group-dirs=first"
+# eza is the preferred lister; plain ls is the fallback when it is absent.
+# Chosen at load time so no function call sits in the command path.
+if (( $+commands[eza] )); then
+  alias ll="eza -l --group-directories-first"
+  alias lla="eza -la --group-directories-first"
+  alias llt="eza --tree --level=2 --group-directories-first"
+  alias llta="eza -la --tree --level=2 --group-directories-first"
+else
+  alias ll="ls -l"
+  alias lla="ls -la"
+  alias llt="ls -R"
+  alias llta="ls -laR"
+fi
 
 # #######################################################
 # #   FZF & NAVIGATION                                  # #
@@ -48,7 +56,45 @@ alias gc="cz c"
 alias gfetch="git fetch --all --prune"
 alias gpull="git pull"
 alias gpush="git push"
-alias ghweb='open $(git config --get remote.origin.url | sed "s/git@github.com:/https:\/\/github.com\//" | sed "s/\.git$//")'
+# Open the origin remote in the browser. Host-agnostic (GitHub, GitLab, ...)
+# and tolerant of both ssh and https remotes, unlike the old alias which
+# hardcoded github.com and broke on ssh aliases and .git-suffixed urls.
+ghweb() {
+  local url host rest
+  url=$(git remote get-url origin 2>/dev/null) || { print -u2 "ghweb: no origin remote"; return 1; }
+  url=${url%.git}
+  case $url in
+    ssh://*)
+      # ssh://git@host[:port]/owner/repo -> https://host/owner/repo
+      url=${url#ssh://}
+      url=${url#*@}
+      host=${url%%/*}
+      rest=${url#*/}
+      url="https://${host%%:*}/$rest"
+      ;;
+    *://*) ;;   # already a web url, leave it alone
+    *@*:*)
+      # scp-style git@host:owner/repo -> https://host/owner/repo
+      url=${url#*@}
+      host=${url%%:*}
+      rest=${url#*:}
+      url="https://$host/$rest"
+      ;;
+    *) url="https://$url" ;;
+  esac
+  open "$url"
+}
+
+# Review, switch and undo. The destructive ones default to safe flags.
+alias gd="git diff"
+alias gds="git diff --staged"
+alias gsw="git switch"
+alias gswc="git switch -c"
+alias gaa="git add -A"
+alias gcm="git commit -m"
+alias gpf="git push --force-with-lease"
+alias gundo="git reset --soft HEAD~1"
+alias gclean="git clean -nd"
 
 # #######################################################
 # #   PYTHON                                              # #
@@ -63,12 +109,23 @@ alias pip="pip3"
 alias pn="pnpm"
 
 # #######################################################
+# #   NAVIGATION & NETWORK                                # #
+# #######################################################
+alias -- -="cd -"
+alias ..="cd .."
+alias ...="cd ../.."
+take() { mkdir -p "$1" && cd "$1"; }
+
+# Local listeners and LAN address: useful when wiring a device or a dev server.
+alias ports="lsof -iTCP -sTCP:LISTEN -P -n | grep LISTEN"
+alias ip="ipconfig getifaddr en0"
+
+# #######################################################
 # #   PRODUCTIVITY & FUN                                  # #
 # #######################################################
 # extras
 alias matrix="cmatrix -a -b -C cyan"
 alias 'about'="clear && fastfetch"
-alias '?'="fastfetch"
 alias cl="clear"
 
 # #######################################################
