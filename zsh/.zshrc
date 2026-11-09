@@ -213,7 +213,110 @@ export FZF_ALT_C_COMMAND="fd --type=d --hidden --strip-cwd-prefix --exclude .git
 # Starship
 eval "$(starship init zsh)"
 
-source "$ZDOTDIR/.zprofile"
+# .zprofile runs for login shells. Non-login interactive shells (zsh -i,
+# panes spawned by agents and editors) skip it, so source it here when it has
+# not run in this process yet. The sentinel keeps brew shellenv from running
+# twice.
+[[ -n ${ZPROFILE_LOADED:-} ]] || source "$ZDOTDIR/.zprofile"
+
+# #######################################################
+# #   ALIASES                                            # #
+# #######################################################
+# Interactive conveniences only. Environment and PATH live in .zprofile and
+# .zshenv; anything machine-specific lives in aliases.local.
+
+# eza is the preferred lister; plain ls is the fallback when it is absent.
+# Chosen at load time so no function call sits in the command path.
+if (( $+commands[eza] )); then
+  alias ll="eza -l --group-directories-first"
+  alias lla="eza -la --group-directories-first"
+  alias llt="eza --tree --level=2 --group-directories-first"
+  alias llta="eza -la --tree --level=2 --group-directories-first"
+else
+  alias ll="ls -l"
+  alias lla="ls -la"
+  alias llt="ls -R"
+  alias llta="ls -laR"
+fi
+
+# --- editor ---
+alias v="nvim"
+
+# --- fzf ---
+alias fzfbat='fzf --preview="bat --theme=gruvbox-dark --color=always {}"'
+
+# --- git ---
+alias g="git"
+alias glog="git log --graph --decorate --all --color=always"
+alias gl="git log --graph --oneline --decorate --all --pretty=format:'%C(auto)%h %d %s %C(blue)%cr %C(green)(%an)'"
+alias gst="git status -s"
+alias gc="cz c"
+alias gfetch="git fetch --all --prune"
+alias gpull="git pull"
+alias gpush="git push"
+
+# Open the origin remote in the browser. Host-agnostic (GitHub, GitLab, ...)
+# and tolerant of ssh, scp-style, ssh-with-port and https remotes, unlike the
+# alias it replaced, which hardcoded github.com and split the command
+# substitution on whitespace.
+ghweb() {
+  local url host rest
+  url=$(git remote get-url origin 2>/dev/null) || { print -u2 "ghweb: no origin remote"; return 1; }
+  url=${url%.git}
+  case $url in
+    ssh://*)
+      # ssh://git@host[:port]/owner/repo -> https://host/owner/repo
+      url=${url#ssh://}
+      url=${url#*@}
+      host=${url%%/*}
+      rest=${url#*/}
+      url="https://${host%%:*}/$rest"
+      ;;
+    *://*) ;;   # already a web url, leave it alone
+    *@*:*)
+      # scp-style git@host:owner/repo -> https://host/owner/repo
+      url=${url#*@}
+      host=${url%%:*}
+      rest=${url#*:}
+      url="https://$host/$rest"
+      ;;
+    *) url="https://$url" ;;
+  esac
+  open "$url"
+}
+
+# Review, switch and undo. The destructive ones default to safe flags.
+alias gd="git diff"
+alias gds="git diff --staged"
+alias gsw="git switch"
+alias gswc="git switch -c"
+alias gaa="git add -A"
+alias gcm="git commit -m"
+alias gpf="git push --force-with-lease"
+alias gundo="git reset --soft HEAD~1"
+alias gclean="git clean -nd"
+
+# --- languages and tooling ---
+alias py="python3"
+alias pip="pip3"
+alias pn="pnpm"
+
+# --- navigation and network ---
+alias -- -="cd -"
+alias ..="cd .."
+alias ...="cd ../.."
+take() { mkdir -p "$1" && cd "$1"; }
+
+# Local listeners and LAN address: useful when wiring a device or a dev server.
+alias ports="lsof -iTCP -sTCP:LISTEN -P -n | grep LISTEN"
+alias ip="ipconfig getifaddr en0"
+
+# --- shell ---
+alias cl="clear"
+alias about="clear && fastfetch"
+
+# Machine-specific and app-dependent aliases stay out of this file.
+[[ -r "$ZDOTDIR/aliases.local" ]] && source "$ZDOTDIR/aliases.local"
 
 # #######################################################
 # #   PRODUCTIVITY TOOLS                                 # #
@@ -326,11 +429,8 @@ export PATH="/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:$PATH"
 # Set Google Generative AI API Key
 export GOOGLE_GENERATIVE_AI_API_KEY=""
 
-# #######################################################
-# #   CUSTOM PATHS                                       # #
-# #######################################################
-# open hands the file to Launch Services, so Skim runs detached from the shell
-alias skim='open -a Skim'
+# Skim's alias lives in aliases.local with the other app-dependent ones: open
+# hands the file to Launch Services, so Skim runs detached from the shell.
 
 # #######################################################
 # #   CONDA INIT                                         # #

@@ -9,6 +9,11 @@
 # login shell runs both. -U keeps the first occurrence, so precedence holds.
 typeset -U path PATH
 
+# pipx and other user-installed CLIs. Prepended here so every zsh gets them,
+# interactive or not; no name in ~/.local/bin collides with Homebrew or the
+# system paths, so moving the entry to the front changes nothing but order.
+export PATH="$HOME/.local/bin:$PATH"
+
 # XDG base directories. An externally provided value wins.
 export XDG_CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
 export XDG_DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
