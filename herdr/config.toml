@@ -26,8 +26,16 @@ tab_bar_position = "bottom"
 copy_on_select = false
 status_indicators = "dots"
 
-# Show Claude's session summary (its terminal title) under each agent
-# instead of just the agent name.
+# Show each agent's session title (the terminal title it sets, e.g.
+# "π - velo radio - velo") on the second row instead of the agent name.
+# Gentle Shell panes report the custom agent id "gentle-shell", which Herdr
+# refuses in rows_by_agent ("unknown canonical agent id"), so the default row
+# is the only place a Pi session title can be shown.
+[ui.sidebar.agents]
+rows = [["state_icon", "machine", "workspace", "tab"], ["terminal_title_stripped"]]
+
+# Per-agent overrides: an agent whose terminal title is noisy or missing keeps
+# its agent name by adding e.g.  codex = [["state_icon", "machine", "workspace", "tab"], ["agent"]]
 [ui.sidebar.agents.rows_by_agent]
 claude = [["state_icon", "machine", "workspace", "tab"], ["terminal_title_stripped"]]
 
