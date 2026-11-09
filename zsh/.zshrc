@@ -225,9 +225,15 @@ eval "$(starship init zsh)"
 # Interactive conveniences only. Environment and PATH live in .zprofile and
 # .zshenv; anything machine-specific lives in aliases.local.
 
-# eza is the preferred lister; plain ls is the fallback when it is absent.
-# Chosen at load time so no function call sits in the command path.
-if (( $+commands[eza] )); then
+# Lister preference: lsd, then eza, then plain ls. Each tier is picked once at
+# load time, so no function call sits in the command path and a missing tool
+# degrades instead of breaking `ll`.
+if (( $+commands[lsd] )); then
+  alias ll="lsd -l --group-dirs=first"
+  alias lla="lsd -la --group-dirs=first"
+  alias llt="lsd --tree --depth=2 --group-dirs=first"
+  alias llta="lsd -la --tree --depth=2 --group-dirs=first"
+elif (( $+commands[eza] )); then
   alias ll="eza -l --group-directories-first"
   alias lla="eza -la --group-directories-first"
   alias llt="eza --tree --level=2 --group-directories-first"
