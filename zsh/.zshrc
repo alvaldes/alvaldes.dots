@@ -25,8 +25,93 @@ export XDG_CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
 # #   COMPLETION SYSTEM                                 # #
 # #######################################################
 # Load and initialise completion system
+#
+# zsh-completions ships definitions for commands carapace does not cover. It
+# has to sit on fpath BEFORE compinit builds the dump, otherwise its files are
+# ignored until the next rebuild.
+fpath=("/opt/homebrew/share/zsh-completions" $fpath)
+
 autoload -Uz compinit
-compinit -d "$XDG_CACHE_HOME/zsh/zcompdump-$ZSH_VERSION"
+
+# -C skips the security scan and the new-file check, which together cost ~0.37s
+# on every shell start here (loading the dump itself is ~0.02s). Flipping the
+# cost to "at most one slow start per day" instead of "remember to delete the
+# dump" needs a freshness check: zsh/stat reads the dump's mtime in process
+# (no fork, ~0 ms), so no external command is spawned on the fast path.
+#
+# Trade-off: a tool installed a minute ago shows its new completions within 24h,
+# or immediately after  rm -f "$XDG_CACHE_HOME/zsh/zcompdump-"*
+zmodload -F zsh/datetime p:EPOCHSECONDS
+zmodload -F zsh/stat b:zstat
+
+_compdump="$XDG_CACHE_HOME/zsh/zcompdump-$ZSH_VERSION"
+if ! zstat -A _compdump_mtime +mtime -- "$_compdump" 2>/dev/null ||
+    (( EPOCHSECONDS - ${_compdump_mtime[1]} >= 86400 )); then
+    # -u matters: Homebrew's share dirs are group-writable, so a plain compinit
+    # stops every shell with "Ignore insecure directories and continue [y] or
+    # abort compinit [n]?". Verified in a pty: without -u the rebuild blocks
+    # waiting for that answer. -u is the same decision -C already makes on the
+    # fast path, just without the prompt.
+    compinit -u -d "$_compdump"     # missing or older than 24h: rebuild once
+else
+    compinit -C -d "$_compdump"     # fresh enough: skip the scan
+fi
+unset _compdump _compdump_mtime
+
+# #######################################################
+# #   HISTORY                                          # #
+# #######################################################
+# Single source of truth: this section owns every history setting. The copy
+# that used to live in .zprofile is gone because .zprofile is sourced from
+# this file further down, so it silently overwrote these values with
+# HISTSIZE=999/SAVEHIST=1000.
+#
+# A large shared history matters inside herdr, where many panes (and the
+# agents in them) append to the same file: without SHARE_HISTORY a command
+# typed in one pane never shows up in another.
+HISTFILE="$XDG_STATE_HOME/zsh/history"
+HISTSIZE=100000
+SAVEHIST=100000
+
+setopt SHARE_HISTORY          # read+append from every running shell
+setopt HIST_IGNORE_ALL_DUPS   # keep only the newest copy of a repeated command
+setopt HIST_IGNORE_SPACE      # a leading space keeps the line out of history
+setopt HIST_REDUCE_BLANKS     # collapse extra whitespace before saving
+setopt EXTENDED_HISTORY       # store timestamps and duration
+setopt HIST_VERIFY            # show the expansion before running it
+
+# #######################################################
+# #   VI MODE (zsh-vi-mode)                            # #
+# #######################################################
+# zsh's built-in vi keymap is not enough: zsh picks viins or emacs at
+# process start from the INHERITED EDITOR/VISUAL, so the same file behaves
+# differently depending on who launched the shell (a herdr pane inherits
+# EDITOR=nvim from the server => viins; a terminal launched from the Dock
+# has no EDITOR => emacs). It also keeps the 0.4s ESC delay, has no per-mode
+# cursor, and implements only a handful of operators. This plugin forces the
+# viins/vicmd pair, removes the ESC delay, and adds real vim operators and
+# text objects: dw, dd, cc, ci", diw, cs"', and so on.
+#
+# Two ordering rules, both load-bearing:
+#   1. Source it BEFORE every plugin that binds keys (carapace, fzf, zoxide,
+#      starship). zsh-vi-mode rebinds keys such as ^F, so keys bound earlier
+#      get shadowed. That, not the plugin itself, is what produced the old
+#      "conflicts with fzf" symptom when it was sourced further down.
+#   2. ZVM_INIT_MODE=sourcing initializes it right here. With the default
+#      (init on the first prompt) every bindkey in this file would run before
+#      zsh-vi-mode and be shadowed the same way.
+#
+# Cursor shape per mode: blinking beam while inserting, blinking block in
+# normal/visual mode (the plugin's own codes: be = beam, bbe = blinking beam,
+# bl = block, bbl = blinking block). They must be set before the source line,
+# which is where the plugin reads them.
+ZVM_INIT_MODE=sourcing
+ZVM_CURSOR_STYLE_ENABLED=true
+ZVM_INSERT_MODE_CURSOR=bbe
+ZVM_NORMAL_MODE_CURSOR=bbl
+ZVM_VISUAL_MODE_CURSOR=bbl
+ZVM_VISUAL_LINE_MODE_CURSOR=bbl
+source /opt/homebrew/share/zsh-vi-mode/zsh-vi-mode.plugin.zsh
 
 # #######################################################
 # #   RUST                                             # #
@@ -59,10 +144,17 @@ source <(carapace _carapace)
 # #######################################################
 # source $(dirname $BREW_SHARE)/share/zsh-autocomplete/zsh-autocomplete.plugin.zsh
 source $(dirname /opt/homebrew/share)/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh
+
+# zsh-autosuggestions enables asynchronous fetching by itself on zsh >= 5.0.8
+# (it sets ZSH_AUTOSUGGEST_USE_ASYNC internally), so there is nothing to force
+# here. Only the strategy is worth choosing: history first, then completion.
+# Must be set before the plugin is sourced.
+ZSH_AUTOSUGGEST_STRATEGY=(history completion)
+
 source $(dirname /opt/homebrew/share)/share/zsh-autosuggestions/zsh-autosuggestions.zsh
 
-# Comentado para evitar conflictos con fzf y starship:
-# source $(dirname /opt/homebrew/share)/share/zsh-vi-mode/zsh-vi-mode.plugin.zsh
+# zsh-vi-mode is NOT sourced here: it must load before every key-binding
+# plugin to avoid being shadowed by them. See the VI MODE section above.
 
 # #######################################################
 # #   FZF INTEGRATION & SMART ARROW UP                  # #
@@ -127,6 +219,18 @@ source "$ZDOTDIR/.zprofile"
 # #   PRODUCTIVITY TOOLS                                 # #
 # #######################################################
 eval "$(fzf --zsh)"
+
+# #######################################################
+# #   FZF-TAB (completion menu)                        # #
+# #######################################################
+# Replaces zsh's completion menu with fzf: Tab on `git checkout ` opens a
+# searchable list with previews instead of the plain menu.
+#
+# Load order is load-bearing: it must come AFTER `fzf --zsh` above, which binds
+# Tab to fzf's own fzf-completion widget. Sourced earlier, fzf overwrites the
+# binding and Tab silently falls back to that widget instead of the fzf-tab
+# menu. It also has to stay after compinit and after zsh-vi-mode.
+source /opt/homebrew/opt/fzf-tab/share/fzf-tab/fzf-tab.zsh
 # Ctrl-O: pick a file with fzf and insert its path at the cursor (e.g. `vim ^O`)
 bindkey '^O' fzf-file-widget
 
@@ -232,18 +336,21 @@ alias skim='open -a Skim'
 # #   CONDA INIT                                         # #
 # #######################################################
 # >>> conda initialize >>>
-# !! Contents within this block are managed by 'conda init' !!
-__conda_setup="$('/opt/homebrew/Caskroom/miniconda/base/bin/conda' 'shell.zsh' 'hook' 2> /dev/null)"
-if [ $? -eq 0 ]; then
-    eval "$__conda_setup"
-else
-    if [ -f "/opt/homebrew/Caskroom/miniconda/base/etc/profile.d/conda.sh" ]; then
-        . "/opt/homebrew/Caskroom/miniconda/base/etc/profile.d/conda.sh"
-    else
+# The generated block is replaced by a lazy one: `conda shell.zsh hook` spawns
+# python and costs ~0.6s, half of this shell's startup, paid by every new pane
+# opened in herdr. Initialize on the first `conda` call instead. Until then
+# `conda activate` and conda's completions do not exist, and the `conda` binary
+# on PATH is what answers; after the first call everything is normal.
+_conda_lazy_init() {
+    local hook
+    unfunction _conda_lazy_init conda 2>/dev/null
+    hook="$('/opt/homebrew/Caskroom/miniconda/base/bin/conda' 'shell.zsh' 'hook' 2>/dev/null)" &&
+        eval "$hook" ||
+        . "/opt/homebrew/Caskroom/miniconda/base/etc/profile.d/conda.sh" 2>/dev/null ||
         export PATH="/opt/homebrew/Caskroom/miniconda/base/bin:$PATH"
-    fi
-fi
-unset __conda_setup
+    conda "$@"
+}
+conda() { _conda_lazy_init "$@" }
 # <<< conda initialize <<<
 
 # #######################################################

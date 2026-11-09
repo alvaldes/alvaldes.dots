@@ -74,12 +74,8 @@ alias cl="clear"
 # #######################################################
 # #   AUTOCOMPLETION                                      # #
 # #######################################################
-# history setup
-setopt SHARE_HISTORY
-HISTFILE="$XDG_STATE_HOME/zsh/history"
-SAVEHIST=1000
-HISTSIZE=999
-setopt HIST_EXPIRE_DUPS_FIRST
+# history setup lives in .zshrc (single source of truth); this file is
+# sourced from there further down and used to overwrite HISTSIZE/SAVEHIST.
 # autocompletion using arrow keys (based on history)
 # bindkey '\e[OA' history-search-backward
 # bindkey '\e[OB' history-search-forward
@@ -95,16 +91,18 @@ export PATH="$PATH:/Applications/IntelliJ IDEA CE.app/Contents/MacOS"
 # #######################################################
 eval "$(/opt/homebrew/bin/brew shellenv)"
 
-# thefuck
-eval $(thefuck --alias)
-eval $(thefuck --alias fk)
+# thefuck was removed: its two `eval $(thefuck --alias ...)` lines spawned one
+# python interpreter each (~200ms total) on every shell start, for an alias of
+# an alias. Gone with the formula.
 
 # #######################################################
-# #   SDKMAN                                                  # #
+# #   SDKMAN (retired)                                 # #
 # #######################################################
-#THIS MUST BE AT THE END OF THE FILE FOR SDKMAN TO WORK!!!
-# SDKMAN_DIR is exported in ~/.zshenv.
-[[ -s "$SDKMAN_DIR/bin/sdkman-init.sh" ]] && source "$SDKMAN_DIR/bin/sdkman-init.sh"
+# SDKMAN used to be sourced here to provide java and maven. mise now owns
+# java (global config: java = "zulu-17", which also exports JAVA_HOME) and
+# maven comes from Homebrew, so this init - which cost ~255ms of every shell
+# start - is gone. Its candidates directory is untouched on disk, so bringing
+# it back is one line.
 
 
 # #######################################################

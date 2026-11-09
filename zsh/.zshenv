@@ -36,7 +36,9 @@ export SHELL_SESSIONS_DISABLE=1
 # this file, so keep absolute ~/.<name> paths out of app configs.
 
 # Runtimes and version managers (data: re-installable, but slow to rebuild).
-export SDKMAN_DIR="$XDG_DATA_HOME/sdkman"
+# SDKMAN_DIR is gone: sdkman is no longer sourced. java comes from mise
+# (global config) and maven from Homebrew. Its candidates dir is still at
+# ~/.local/share/sdkman if it is ever needed again.
 export BUN_INSTALL="$XDG_DATA_HOME/bun"
 export GRADLE_USER_HOME="$XDG_DATA_HOME/gradle"
 export CP_HOME_DIR="$XDG_DATA_HOME/cocoapods"
