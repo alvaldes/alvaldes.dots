@@ -9,6 +9,22 @@
 # login shell runs both. -U keeps the first occurrence, so precedence holds.
 typeset -U path PATH
 
+# Homebrew binaries for non-interactive shells (e.g. `ssh host cmd`, which
+# reads only this file). Login shells still run `brew shellenv` in .zprofile.
+[[ -d /opt/homebrew/bin ]] && path=(/opt/homebrew/bin /opt/homebrew/sbin $path)
+
+# How stale a fetch may be before `brew upgrade` refreshes the taps on its own.
+# Left unset, the interval is chosen by channel in
+# Library/Homebrew/utils/auto-update.sh: 300s with HOMEBREW_NO_INSTALL_FROM_API
+# or HOMEBREW_AUTO_UPDATE_TAP, 3600s for dev commands, and 86400s — a day —
+# otherwise. The check is the mtime of $HOMEBREW_REPOSITORY/.git/FETCH_HEAD, so
+# any fetch this morning switches auto-update off until tomorrow morning: a tap
+# that a release updated minutes ago stays invisible, and `brew upgrade velo`
+# answers "already installed" while the formula on GitHub is newer. Five
+# minutes is Homebrew's own fast-path value; the fetch still happens at most
+# once per command burst, never per command. An externally provided value wins.
+export HOMEBREW_AUTO_UPDATE_SECS="${HOMEBREW_AUTO_UPDATE_SECS:-300}"
+
 # pipx and other user-installed CLIs. Prepended here so every zsh gets them,
 # interactive or not; no name in ~/.local/bin collides with Homebrew or the
 # system paths, so moving the entry to the front changes nothing but order.
