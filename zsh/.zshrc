@@ -39,22 +39,57 @@ autoload -Uz compinit
 # dump" needs a freshness check: zsh/stat reads the dump's mtime in process
 # (no fork, ~0 ms), so no external command is spawned on the fast path.
 #
+# The rebuild is also off the startup path now. A stale dump still answers
+# this shell with -C (~14 ms) while a detached subshell rebuilds for the next
+# one: compinit writes to "$_compdump.$$" and the result is renamed into
+# place, so a terminal opening mid-rebuild can never source a half-written
+# dump, and a mkdir lock keeps N panes from rebuilding at once. Only the first
+# run of a never-seen $ZSH_VERSION blocks, because there is no dump to fall
+# back on.
+#
 # Trade-off: a tool installed a minute ago shows its new completions within 24h,
 # or immediately after  rm -f "$XDG_CACHE_HOME/zsh/zcompdump-"*
 zmodload -F zsh/datetime p:EPOCHSECONDS
 zmodload -F zsh/stat b:zstat
 
+# Compile the dump once, in the background, after it changes. zsh sources
+# foo.zwc in preference to foo when the compiled file is newer, and reading
+# compiled code is cheaper than parsing ~57 KB of text on every shell start.
+# A half-written .zwc makes zsh fall back to the text file, so the worst case
+# of a concurrent reader is the cost we already pay.
+_compdump_compile() {
+    local dump=$1
+    [[ -s $dump ]] || return 0
+    [[ -s $dump.zwc && $dump.zwc -nt $dump ]] && return 0
+    mkdir "$dump.zwc.lock" 2>/dev/null || return 0
+    zcompile -- "$dump" 2>/dev/null
+    command rmdir "$dump.zwc.lock" 2>/dev/null
+}
+
 _compdump="$XDG_CACHE_HOME/zsh/zcompdump-$ZSH_VERSION"
-if ! zstat -A _compdump_mtime +mtime -- "$_compdump" 2>/dev/null ||
-    (( EPOCHSECONDS - ${_compdump_mtime[1]} >= 86400 )); then
-    # -u matters: Homebrew's share dirs are group-writable, so a plain compinit
-    # stops every shell with "Ignore insecure directories and continue [y] or
-    # abort compinit [n]?". Verified in a pty: without -u the rebuild blocks
-    # waiting for that answer. -u is the same decision -C already makes on the
-    # fast path, just without the prompt.
-    compinit -u -d "$_compdump"     # missing or older than 24h: rebuild once
-else
+
+# -u matters on every rebuild: Homebrew's share dirs are group-writable, so a
+# plain compinit stops every shell with "Ignore insecure directories and
+# continue [y] or abort compinit [n]?". Verified in a pty: without -u the
+# rebuild blocks waiting for that answer. -u is the same decision -C already
+# makes on the fast path, just without the prompt.
+if zstat -A _compdump_mtime +mtime -- "$_compdump" 2>/dev/null &&
+    (( EPOCHSECONDS - ${_compdump_mtime[1]} < 86400 )); then
     compinit -C -d "$_compdump"     # fresh enough: skip the scan
+    { _compdump_compile "$_compdump" } &!
+elif [[ -f $_compdump ]]; then
+    compinit -C -d "$_compdump"     # stale: this shell answers from the old dump
+    {
+        mkdir "$_compdump.lock" 2>/dev/null || exit
+        if compinit -u -d "$_compdump.$$" >/dev/null 2>&1; then
+            mv -f -- "$_compdump.$$" "$_compdump"
+            _compdump_compile "$_compdump"
+        fi
+        command rmdir "$_compdump.lock" 2>/dev/null
+    } &!
+else
+    compinit -u -d "$_compdump"     # no dump yet: this one has to block
+    { _compdump_compile "$_compdump" } &!
 fi
 unset _compdump _compdump_mtime
 
@@ -133,11 +168,51 @@ if [[ $- == *i* ]]; then
 fi
 
 # #######################################################
+# #   CACHED INIT GENERATORS                            # #
+# #######################################################
+# `source <(tool init)` forks the tool on every shell start: 11 of carapace's
+# 16 ms are pure fork, gwq costs 9 ms the same way. The emitted shell code only
+# changes when the binary does, so cache it to a file and invalidate on the
+# binary's mtime. This is the idea zsh-smartcache is built on, minus its flaw:
+# it keys the cache on a hash of the arguments and then re-runs the command on
+# every start anyway, so you pay the cost regardless and a tool upgrade keeps
+# serving stale code until something notices.
+#
+# First arg is the binary, the rest is its argv; the cache name comes from the
+# argv, so one tool can have several entries. Cache bust by hand after changing
+# a tool's own config (CARAPACE_BRIDGES, fpath order, ...):
+#   rm -rf "$XDG_CACHE_HOME/zsh/init-cache"
+_init_cache() {
+    emulate -L zsh
+
+    local bin=$1 binpath
+    shift
+    binpath=${commands[$bin]}
+    [[ -n $binpath ]] || return 0        # not installed: nothing to do
+
+    local dir=${XDG_CACHE_HOME:-$HOME/.cache}/zsh/init-cache
+    local cache=${dir}/${bin}-${(j:-:)@}.zsh
+
+    if [[ -r $cache && $cache -nt $binpath ]]; then
+        source $cache
+        return 0
+    fi
+
+    [[ -d $dir ]] || mkdir -p -- $dir
+    if "$bin" "$@" >|"${cache}.tmp" 2>/dev/null && mv -f -- "${cache}.tmp" $cache; then
+        source $cache
+    else
+        rm -f -- "${cache}.tmp"
+        source <("$bin" "$@")           # fall back: still works, just forks
+    fi
+}
+
+# #######################################################
 # #   CARAPACE                                           # #
 # #######################################################
 export CARAPACE_BRIDGES='zsh,fish,bash,inshellisense'
 zstyle ':completion:*' format $'\e[2;37mCompleting %d\e[m'
-source <(carapace _carapace)
+_init_cache carapace _carapace
 
 # #######################################################
 # #   SHELL AUTOCOMPLETE                               # #
@@ -228,11 +303,19 @@ eval "$(starship init zsh)"
 # Lister preference: lsd, then eza, then plain ls. Each tier is picked once at
 # load time, so no function call sits in the command path and a missing tool
 # degrades instead of breaking `ll`.
+#
+# Long-view columns are spelled out instead of relying on the defaults: the
+# owner and group are the same on every line of a personal machine, so they
+# only add noise, and the date is ISO-ordered down to the minute so a column
+# can be scanned vertically. The flags are repeated per alias on purpose: an
+# alias is re-parsed as shell input when expanded, but text spliced in from a
+# variable is not, so a shared variable would break the quoting of the date
+# format. `lsd -l` on its own still shows owner and group when needed.
 if (( $+commands[lsd] )); then
-  alias ll="lsd -l --group-dirs=first"
-  alias lla="lsd -la --group-dirs=first"
+  alias ll="lsd -l --group-dirs=first --blocks permission,size,date,name --date '+%Y-%m-%d %H:%M'"
+  alias lla="lsd -la --group-dirs=first --blocks permission,size,date,name --date '+%Y-%m-%d %H:%M'"
   alias llt="lsd --tree --depth=2 --group-dirs=first"
-  alias llta="lsd -la --tree --depth=2 --group-dirs=first"
+  alias llta="lsd -la --tree --depth=2 --group-dirs=first --blocks permission,size,date,name --date '+%Y-%m-%d %H:%M'"
 elif (( $+commands[eza] )); then
   alias ll="eza -l --group-directories-first"
   alias lla="eza -la --group-directories-first"
@@ -474,7 +557,7 @@ export GENTLE_PI_COMMANDS_KEY="alt+p"
 
 # gwq: completions plus the wrapper that lets `gwq cd` / `gwq add -s` change
 # the current shell's directory (needs cd.launch_shell = false in gwq config)
-if command -v gwq >/dev/null 2>&1; then source <(gwq completion zsh); fi
+if command -v gwq >/dev/null 2>&1; then _init_cache gwq completion zsh; fi
 
 # #######################################################
 # #   MISE                                               # #
