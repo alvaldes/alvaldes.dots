@@ -214,6 +214,12 @@ export CARAPACE_BRIDGES='zsh,fish,bash,inshellisense'
 zstyle ':completion:*' format $'\e[2;37mCompleting %d\e[m'
 _init_cache carapace _carapace
 
+# lsd has no native carapace completer, so carapace routes it through the zsh
+# bridge, which hangs on lsd's clap-generated _lsd (`carapace lsd export lsd x`
+# never returns) and leaves `ll <TAB>` with no completions. zsh can run _lsd
+# itself, so hand lsd back to it.
+(( $+functions[_lsd] || $+_comps[lsd] )) && compdef _lsd lsd
+
 # #######################################################
 # #   SHELL AUTOCOMPLETE                               # #
 # #######################################################
