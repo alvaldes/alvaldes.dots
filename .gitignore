@@ -44,14 +44,9 @@
 !/ghostty/config
 !/ghostty/shaders/cursor_smear_gentleman.glsl
 !/ghostty/themes/gentleman
-!/aerospace/aerospace.toml
-!/aerospace/scripts/rotate-workspaces.sh
-!/sketchybar/sketchybarrc
-!/sketchybar/colors.sh
-!/sketchybar/icons.sh
-!/sketchybar/theme.sh
-!/sketchybar/items/**
-!/sketchybar/plugins/**
+!/omniwm/settings.toml
+!/omniwm/shell/shell.toml
+!/omniwm/shell/.luaurc
 !/herdr/config.toml
 
 # CLI tools

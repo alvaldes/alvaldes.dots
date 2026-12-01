@@ -469,7 +469,7 @@ export PATH="$PATH:/Users/alvaldes/.local/bin"
 export PATH=/Users/alvaldes/.opencode/bin:$PATH
 export PATH="/opt/homebrew/bin:$PATH"
 
-# Gentle Shell: command palette (AeroSpace ocupa alt+k y alt+shift+k)
+# Gentle Shell: command palette (OmniWM ocupa alt+k y alt+shift+k)
 export GENTLE_PI_COMMANDS_KEY="alt+p"
 
 # gwq: completions plus the wrapper that lets `gwq cd` / `gwq add -s` change

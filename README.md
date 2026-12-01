@@ -14,7 +14,7 @@ and an empty `~/.hushlogin` (which silences the "Last login" banner).
 ~/.config/                  <- this repository
 ├── zsh/                    .zshenv  .zshrc  .zprofile  (ZDOTDIR)
 ├── git/                    config  ignore
-├── nvim/  ghostty/  aerospace/  sketchybar/  herdr/  ...
+├── nvim/  ghostty/  omniwm/  herdr/  ...
 ├── scripts/                helper scripts
 ├── .githooks/              pre-commit secret scan
 ├── .github/workflows/      CI secret scan

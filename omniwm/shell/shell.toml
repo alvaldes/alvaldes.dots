@@ -1,0 +1,39 @@
+
+[profiles]
+
+[profiles.default]
+center = ["privacy"]
+leading = ["omniwm", "workspaces"]
+trailing = ["notifications", "stats", "volume", "wifi", "battery-details", "control-center", "system-stats", "clock"]
+
+[profiles.default.hiddenBar]
+enabled = true
+
+[profiles.default.widgets]
+
+[profiles.default.widgets.privacy]
+icons = true
+
+[profiles.default.workspaceBar]
+autoHide = false
+backgroundOpacity = 0.0
+deduplicateAppIcons = true
+fullWidth = false
+height = 32.0
+hideEmptyWorkspaces = true
+hideInNativeFullscreen = true
+hoverPreviewsEnabled = false
+inactiveIconOpacity = 0.5
+notchMode = "moveBelowMenuBar"
+notificationBadges = "off"
+position = "overlappingMenuBar"
+reserveLayoutSpace = true
+revealModifier = "off"
+showAccentHighlights = false
+showFloatingWindows = true
+showItemBackgrounds = false
+showLabels = true
+solidBlackBackground = false
+systemStatsButton = true
+transparentBackground = false
+windowLevel = "normal"
