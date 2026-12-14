@@ -2,9 +2,9 @@
 [profiles]
 
 [profiles.default]
-center = ["privacy"]
+center = ["privacy", "notifications"]
 leading = ["omniwm", "workspaces"]
-trailing = ["notifications", "stats", "volume", "wifi", "battery-details", "control-center", "system-stats", "clock"]
+trailing = ["stats", "volume", "wifi", "battery-details", "control-center", "system-stats", "clock"]
 
 [profiles.default.hiddenBar]
 enabled = true
