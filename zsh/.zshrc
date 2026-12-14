@@ -68,11 +68,16 @@ _compdump_compile() {
 
 _compdump="$XDG_CACHE_HOME/zsh/zcompdump-$ZSH_VERSION"
 
-# -u matters on every rebuild: Homebrew's share dirs are group-writable, so a
-# plain compinit stops every shell with "Ignore insecure directories and
-# continue [y] or abort compinit [n]?". Verified in a pty: without -u the
-# rebuild blocks waiting for that answer. -u is the same decision -C already
-# makes on the fast path, just without the prompt.
+# -u is a safety net for every rebuild: when a Homebrew dir on fpath becomes
+# group-writable (it happened to /opt/homebrew/share), a plain compinit stops
+# with "Ignore insecure directories and continue [y] or abort compinit [n]?".
+# Verified in a pty: without -u the rebuild blocks waiting for that answer.
+# -u is the same decision -C already makes on the fast path, just without
+# the prompt.
+#
+# -u only covers this shell. carapace's zsh bridge runs its own plain
+# compinit in a child zsh on the same tty, so the prompt shows up mid-line on
+# Tab. The real fix is the permission: run  compaudit | xargs chmod g-w
 if zstat -A _compdump_mtime +mtime -- "$_compdump" 2>/dev/null &&
     (( EPOCHSECONDS - ${_compdump_mtime[1]} < 86400 )); then
     compinit -C -d "$_compdump"     # fresh enough: skip the scan
@@ -214,10 +219,14 @@ export CARAPACE_BRIDGES='zsh,fish,bash,inshellisense'
 zstyle ':completion:*' format $'\e[2;37mCompleting %d\e[m'
 _init_cache carapace _carapace
 
-# lsd has no native carapace completer, so carapace routes it through the zsh
-# bridge, which hangs on lsd's clap-generated _lsd (`carapace lsd export lsd x`
-# never returns) and leaves `ll <TAB>` with no completions. zsh can run _lsd
-# itself, so hand lsd back to it.
+# lsd has no native carapace completer, so carapace would route it through the
+# zsh bridge, which spawns a child zsh on every Tab. zsh can run lsd's own
+# clap-generated _lsd directly, so hand lsd back to it.
+#
+# The old "bridge hangs on _lsd" symptom was not lsd's fault: the bridge's
+# plain compinit was waiting on the insecure-directories prompt (see the -u
+# note in COMPLETION SYSTEM). With the permission fixed, the bridge completes
+# lsd too.
 (( $+functions[_lsd] || $+_comps[lsd] )) && compdef _lsd lsd
 
 # #######################################################
