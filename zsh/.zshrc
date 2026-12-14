@@ -349,6 +349,10 @@ alias v="nvim"
 # --- fzf ---
 alias fzfbat='fzf --preview="bat --theme=gruvbox-dark --color=always {}"'
 
+# --- gentle-shell ---
+# Shadows Ghostscript's gs in interactive shells; use `command gs` to reach it.
+alias gs="gentle-shell"
+
 # --- git ---
 alias g="git"
 alias glog="git log --graph --decorate --all --color=always"
