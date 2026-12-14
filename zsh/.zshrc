@@ -579,11 +579,20 @@ export GENTLE_PI_COMMANDS_KEY="alt+p"
 if command -v gwq >/dev/null 2>&1; then _init_cache gwq completion zsh; fi
 
 # #######################################################
-# #   MISE                                               # #
+# #   MISE                                            # #
 # #######################################################
 # Tool versions (node) and per-directory env vars (replaces nvm and direnv).
 # Keep it LAST: its PATH entries must win over conda init and the homebrew
 # and system prepends above, or a project env would be shadowed.
 if command -v mise >/dev/null 2>&1; then
   eval "$(mise activate zsh)"
+fi
+
+# #######################################################
+# #   REMOTE TERMINAL ACCESS                          # #
+# #######################################################
+# Auto-attach to herdr on remote logins (SSH or Mosh)
+if [[ -o interactive && -z "$HERDR_ENV" && -z "$NO_HERDR" ]] &&
+   [[ -n "$SSH_CONNECTION" || "$(ps -o comm= -p $PPID)" == *mosh-server* ]]; then
+  herdr
 fi
